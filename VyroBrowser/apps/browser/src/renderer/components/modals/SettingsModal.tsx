@@ -1,15 +1,30 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// SettingsModal — tabbed settings with Keywords management
+// SettingsModal — tabbed settings (General · Appearance · Search)
+//
+// The Keywords management UI is feature-flagged off (ENABLE_KEYWORDS). The tab,
+// form, and all controls are preserved below so the feature can be re-enabled by
+// flipping a single boolean — backend keyword IPC is left fully intact.
 // ─────────────────────────────────────────────────────────────────────────────
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal } from '../shared/Modal';
 import { useUiStore } from '../../store/ui.store';
 import { ipc, IPC } from '../../lib/ipc';
 import { KeywordEntry, CustomKeyword } from '@shared/keyword-engine/types';
+import { useThemeStore, ThemeMode } from '../../store/theme.store';
+import {
+  usePrefsStore, ACCENT_PRESETS, StartupBehavior,
+  DEFAULT_ACCENT_ID, DEFAULT_STARTUP,
+} from '../../store/prefs.store';
+import { useSettings } from '../../hooks/useSettings';
+import { DEFAULT_SETTINGS, SearchEngine } from '@shared/types/settings';
+
+// ── Feature flags ──────────────────────────────────────────────────────────
+// Flip to true to restore the Keywords management tab in Settings.
+const ENABLE_KEYWORDS = false;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
-type Tab = 'general' | 'keywords';
+type Tab = 'general' | 'appearance' | 'search' | 'keywords';
 
 interface KeywordsData {
   builtin: KeywordEntry[];
@@ -483,35 +498,345 @@ const GeneralTab: React.FC = () => {
   );
 };
 
+// ── Appearance Tab ────────────────────────────────────────────────────────────
+
+const THEME_CARDS: { id: ThemeMode; label: string; hint: string }[] = [
+  { id: 'light',  label: 'Light',  hint: 'Bright surfaces' },
+  { id: 'dark',   label: 'Dark',   hint: 'Dim, low-glare' },
+  { id: 'system', label: 'System', hint: 'Match your OS' },
+];
+
+const ThemePreview: React.FC<{ variant: ThemeMode }> = ({ variant }) => {
+  // System card shows a split light/dark preview.
+  const isDark = variant === 'dark';
+  const surface = variant === 'system'
+    ? 'linear-gradient(120deg, #f2f2f7 0 50%, #16161a 50% 100%)'
+    : isDark ? '#16161a' : '#f2f2f7';
+  const bar = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)';
+  const dot = 'var(--accent)';
+  return (
+    <div className="h-16 w-full rounded-lg overflow-hidden border border-white/8" style={{ background: surface }}>
+      <div className="flex items-center gap-1 px-2 pt-2">
+        <span className="h-1.5 w-1.5 rounded-full" style={{ background: dot }} />
+        <span className="h-1.5 flex-1 rounded-full" style={{ background: bar }} />
+      </div>
+      <div className="px-2 pt-2 flex flex-col gap-1">
+        <span className="h-1.5 w-3/4 rounded-full" style={{ background: bar }} />
+        <span className="h-1.5 w-1/2 rounded-full" style={{ background: bar }} />
+      </div>
+    </div>
+  );
+};
+
+const AppearanceTab: React.FC = () => {
+  const { mode, setMode } = useThemeStore();
+  const { accentId, setAccentId, resetPrefs } = usePrefsStore();
+
+  return (
+    <div className="flex flex-col gap-6 text-sm">
+      {/* Theme */}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-white/40 font-medium uppercase tracking-wider">Theme</p>
+        <div className="grid grid-cols-3 gap-3">
+          {THEME_CARDS.map(c => {
+            const active = mode === c.id;
+            return (
+              <button
+                key={c.id}
+                onClick={() => setMode(c.id)}
+                className={[
+                  'flex flex-col gap-2 p-2.5 rounded-xl border text-left transition-all',
+                  active
+                    ? 'border-vyro-500/60 bg-vyro-500/10 ring-1 ring-vyro-500/30'
+                    : 'border-white/8 hover:border-white/20 hover:bg-white/5',
+                ].join(' ')}
+              >
+                <ThemePreview variant={c.id} />
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-white font-medium">{c.label}</span>
+                  {active && (
+                    <svg className="w-4 h-4 text-vyro-400" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                    </svg>
+                  )}
+                </div>
+                <span className="text-xs text-white/35 -mt-1">{c.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Accent */}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-white/40 font-medium uppercase tracking-wider">Accent color</p>
+        <div className="flex flex-wrap gap-2.5">
+          {ACCENT_PRESETS.map(a => {
+            const active = accentId === a.id;
+            return (
+              <button
+                key={a.id}
+                onClick={() => setAccentId(a.id)}
+                title={a.label}
+                aria-label={`${a.label} accent`}
+                className={[
+                  'w-8 h-8 rounded-full transition-transform hover:scale-110 relative',
+                  active ? 'ring-2 ring-offset-2 ring-offset-[#16161a]' : '',
+                ].join(' ')}
+                style={{ background: a.color, ...(active ? { boxShadow: `0 0 0 2px ${a.color}` } : {}) }}
+              >
+                {active && (
+                  <svg className="w-4 h-4 text-white absolute inset-0 m-auto" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          onClick={() => { resetPrefs(); }}
+          className="px-3 py-1.5 text-xs text-white/50 hover:text-white border border-white/8 hover:border-white/20 rounded-lg transition-colors"
+        >
+          Reset appearance
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ── Search & Startup Tab ──────────────────────────────────────────────────────
+
+const ENGINES: { id: SearchEngine; label: string; host: string }[] = [
+  { id: 'google',     label: 'Google',     host: 'google.com' },
+  { id: 'bing',       label: 'Bing',       host: 'bing.com' },
+  { id: 'duckduckgo', label: 'DuckDuckGo', host: 'duckduckgo.com' },
+  { id: 'brave',      label: 'Brave',      host: 'search.brave.com' },
+];
+
+const STARTUP_OPTS: { id: StartupBehavior; label: string; hint: string }[] = [
+  { id: 'new-tab',  label: 'Open the New Tab page', hint: 'Start fresh every launch' },
+  { id: 'continue', label: 'Continue where you left off', hint: 'Restore your last session' },
+  { id: 'home',     label: 'Open your home page', hint: 'Go straight to your homepage' },
+];
+
+const SearchTab: React.FC = () => {
+  const { settings, saveSetting } = useSettings();
+  const { startupBehavior, setStartupBehavior } = usePrefsStore();
+
+  const optRow = (active: boolean) => [
+    'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-all',
+    active ? 'border-vyro-500/50 bg-vyro-500/10' : 'border-white/8 hover:border-white/15 hover:bg-white/5',
+  ].join(' ');
+
+  const radio = (active: boolean) => (
+    <span className={[
+      'w-4 h-4 rounded-full border shrink-0 grid place-items-center',
+      active ? 'border-vyro-500' : 'border-white/25',
+    ].join(' ')}>
+      {active && <span className="w-2 h-2 rounded-full bg-vyro-500" />}
+    </span>
+  );
+
+  return (
+    <div className="flex flex-col gap-6 text-sm">
+      {/* Default search engine */}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-white/40 font-medium uppercase tracking-wider">Default search engine</p>
+        <div className="grid grid-cols-2 gap-2">
+          {ENGINES.map(e => {
+            const active = settings.searchEngine === e.id;
+            return (
+              <button key={e.id} onClick={() => saveSetting('searchEngine', e.id)} className={optRow(active)}>
+                {radio(active)}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-white">{e.label}</div>
+                  <div className="text-xs text-white/30 truncate">{e.host}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Startup behavior */}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-white/40 font-medium uppercase tracking-wider">On startup</p>
+        <div className="flex flex-col gap-2">
+          {STARTUP_OPTS.map(o => {
+            const active = startupBehavior === o.id;
+            return (
+              <button key={o.id} onClick={() => setStartupBehavior(o.id)} className={optRow(active)}>
+                {radio(active)}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-white">{o.label}</div>
+                  <div className="text-xs text-white/30">{o.hint}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ── Backup section (import / export / reset) ─────────────────────────────────
+
+const BackupSection: React.FC<{ flash: (m: string) => void }> = ({ flash }) => {
+  const { settings, saveSettings } = useSettings();
+  const themeStore = useThemeStore();
+  const prefs = usePrefsStore();
+
+  const handleExport = () => {
+    const payload = {
+      _vyro: 'settings-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings,
+      theme: themeStore.mode,
+      prefs: { accentId: prefs.accentId, startupBehavior: prefs.startupBehavior },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'vyro-settings.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    flash('Settings exported.');
+  };
+
+  const handleImport = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (data._vyro !== 'settings-backup') { flash('Not a valid Vyro settings file.'); return; }
+        if (data.settings) await saveSettings(data.settings);
+        if (data.theme) themeStore.setMode(data.theme);
+        if (data.prefs?.accentId) prefs.setAccentId(data.prefs.accentId);
+        if (data.prefs?.startupBehavior) prefs.setStartupBehavior(data.prefs.startupBehavior);
+        flash('Settings imported.');
+      } catch {
+        flash('Could not read that file.');
+      }
+    };
+    input.click();
+  };
+
+  const handleReset = async () => {
+    if (!confirm('Reset all Vyro settings to their defaults? This affects appearance, search, and general preferences (not your bookmarks or history).')) return;
+    await saveSettings(DEFAULT_SETTINGS);
+    themeStore.setMode('light');
+    prefs.setAccentId(DEFAULT_ACCENT_ID);
+    prefs.setStartupBehavior(DEFAULT_STARTUP);
+    flash('Settings reset to defaults.');
+  };
+
+  return (
+    <div className="bg-white/3 border border-white/8 rounded-xl p-4 flex flex-col gap-3">
+      <p className="text-xs text-white/40 font-medium uppercase tracking-wider">Backup & reset</p>
+      <div className="flex gap-2">
+        <button onClick={handleImport} className="flex-1 py-2 px-3 rounded-lg text-xs font-medium bg-white/6 hover:bg-white/10 text-white/80 transition-all">Import settings</button>
+        <button onClick={handleExport} className="flex-1 py-2 px-3 rounded-lg text-xs font-medium bg-white/6 hover:bg-white/10 text-white/80 transition-all">Export settings</button>
+        <button onClick={handleReset} className="flex-1 py-2 px-3 rounded-lg text-xs font-medium bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-all">Reset to defaults</button>
+      </div>
+      <p className="text-xs text-white/25">Export saves appearance, search, and general preferences to a JSON file. Bookmarks and history are not included.</p>
+    </div>
+  );
+};
+
 // ── SettingsModal ─────────────────────────────────────────────────────────────
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'keywords', label: 'Keywords' },
+const ALL_TABS: { id: Tab; label: string; keywords: string }[] = [
+  { id: 'general',    label: 'General',    keywords: 'about version cache clear gpu reset backup import export' },
+  { id: 'appearance', label: 'Appearance', keywords: 'theme light dark system accent color appearance look' },
+  { id: 'search',     label: 'Search',     keywords: 'search engine google bing duckduckgo brave startup home session restore' },
+  { id: 'keywords',   label: 'Keywords',   keywords: 'keyword shortcut alias custom builtin' },
 ];
 
 export const SettingsModal: React.FC = () => {
   const closeModal = useUiStore(s => s.closeModal);
-  const [activeTab, setActiveTab] = useState<Tab>('keywords');
+  const [activeTab, setActiveTab] = useState<Tab>('appearance');
+  const [query, setQuery] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const flash = (msg: string) => { setStatusMsg(msg); setTimeout(() => setStatusMsg(''), 2500); };
+
+  const tabs = useMemo(
+    () => ALL_TABS.filter(t => t.id !== 'keywords' || ENABLE_KEYWORDS),
+    []
+  );
+
+  const q = query.trim().toLowerCase();
+  const matchingTabs = useMemo(
+    () => q ? tabs.filter(t => t.label.toLowerCase().includes(q) || t.keywords.includes(q)) : tabs,
+    [q, tabs]
+  );
+
+  // When searching, focus the first matching section automatically.
+  const effectiveTab = q && matchingTabs.length > 0 && !matchingTabs.some(t => t.id === activeTab)
+    ? matchingTabs[0].id
+    : activeTab;
 
   return (
     <Modal open title="Settings" onClose={closeModal} width="max-w-2xl">
+      {/* Settings search */}
+      <div className="flex items-center gap-2 bg-white/5 border border-white/8 rounded-lg px-3 py-1.5 mb-4">
+        <svg className="w-3.5 h-3.5 text-white/30" viewBox="0 0 20 20" fill="currentColor">
+          <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
+        </svg>
+        <input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Search settings…"
+          className="flex-1 bg-transparent text-sm text-white placeholder:text-white/25 focus:outline-none"
+        />
+        {query && (
+          <button onClick={() => setQuery('')} className="text-white/30 hover:text-white text-xs">Clear</button>
+        )}
+      </div>
+
       <div className="flex gap-1 mb-5 border-b border-white/8 -mt-1 pb-0">
-        {TABS.map(t => (
+        {(q ? matchingTabs : tabs).map(t => (
           <button
             key={t.id}
-            onClick={() => setActiveTab(t.id)}
+            onClick={() => { setActiveTab(t.id); }}
             className={[
               'px-4 py-2 text-xs font-medium rounded-t-lg transition-colors',
-              activeTab === t.id ? 'text-white bg-white/8 border-b-2 border-vyro-500' : 'text-white/40 hover:text-white/70',
+              effectiveTab === t.id ? 'text-white bg-white/8 border-b-2 border-vyro-500' : 'text-white/40 hover:text-white/70',
             ].join(' ')}
           >
             {t.label}
           </button>
         ))}
+        {q && matchingTabs.length === 0 && (
+          <span className="px-2 py-2 text-xs text-white/30">No settings match “{query}”.</span>
+        )}
       </div>
-      {activeTab === 'general' && <GeneralTab />}
-      {activeTab === 'keywords' && <KeywordsTab />}
+
+      {statusMsg && (
+        <div className="mb-4 text-xs text-vyro-400 bg-vyro-500/10 border border-vyro-500/20 rounded-lg px-3 py-2">{statusMsg}</div>
+      )}
+
+      <div key={effectiveTab} className="animate-fade-in">
+        {effectiveTab === 'general' && (
+          <div className="flex flex-col gap-5">
+            <GeneralTab />
+            <BackupSection flash={flash} />
+          </div>
+        )}
+        {effectiveTab === 'appearance' && <AppearanceTab />}
+        {effectiveTab === 'search' && <SearchTab />}
+        {ENABLE_KEYWORDS && effectiveTab === 'keywords' && <KeywordsTab />}
+      </div>
     </Modal>
   );
 };

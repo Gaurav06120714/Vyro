@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useAI } from '../../hooks/useAI';
+import { useAIStore } from '../../store/ai.store';
 import { AIMessage } from './AIMessage';
 import { AIToolbar } from './AIToolbar';
 import { VyroLogo } from '../shared/VyroLogo';
 import { AIMessage as AIMessageType } from '@shared/types/ai';
+
+// Context-aware one-tap actions that operate on the current page.
+const QUICK_ACTIONS: { label: string; prompt: string }[] = [
+  { label: 'Key points', prompt: 'Give me the key points of this page as a concise bulleted list.' },
+  { label: 'Explain', prompt: 'Explain what this page is about in simple terms.' },
+  { label: 'TL;DR', prompt: 'Give me a one-paragraph TL;DR of this page.' },
+];
 
 export const AIPanel: React.FC = () => {
   const {
@@ -16,9 +24,13 @@ export const AIPanel: React.FC = () => {
     createConversation,
     sendMessage,
     summarizePage,
+    askAboutPage,
     abortStreaming,
     listModels,
   } = useAI();
+
+  const pendingPrompt = useAIStore(s => s.pendingPrompt);
+  const setPendingPrompt = useAIStore(s => s.setPendingPrompt);
 
   const [input, setInput] = useState('');
   const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -84,6 +96,19 @@ export const AIPanel: React.FC = () => {
     await createConversation();
   }, [createConversation]);
 
+  // Flush a prompt queued from elsewhere (context menu / selection actions).
+  useEffect(() => {
+    if (!pendingPrompt || isStreaming || !modelsLoaded || availableModels.length === 0) return;
+    const text = pendingPrompt;
+    setPendingPrompt(null);
+    sendMessage(text);
+  }, [pendingPrompt, isStreaming, modelsLoaded, availableModels.length, sendMessage, setPendingPrompt]);
+
+  const handleQuickAction = useCallback((prompt: string) => {
+    if (isStreaming) return;
+    askAboutPage(prompt);
+  }, [isStreaming, askAboutPage]);
+
   const noModels = modelsLoaded && availableModels.length === 0;
 
   if (!modelsLoaded) {
@@ -133,6 +158,22 @@ export const AIPanel: React.FC = () => {
         models={availableModels}
         isStreaming={isStreaming}
       />
+
+      {/* Context-aware quick actions */}
+      <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto scrollbar-hide shrink-0 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+        <span className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: 'var(--text-tertiary)' }}>This page</span>
+        {QUICK_ACTIONS.map(a => (
+          <button
+            key={a.label}
+            onClick={() => handleQuickAction(a.prompt)}
+            disabled={isStreaming}
+            className="shrink-0 px-2.5 py-1 rounded-full text-[11px] transition-all disabled:opacity-40"
+            style={{ background: 'var(--bg-hover)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)' }}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
 
       {/* Messages area */}
       <div

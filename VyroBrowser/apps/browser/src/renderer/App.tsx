@@ -33,6 +33,7 @@ import { UpdateBanner } from './components/browser/UpdateBanner';
 import { AuthModal } from './components/modals/AuthModal';
 import { Onboarding } from './pages/Onboarding';
 import { EcosystemDock } from './components/ecosystem/EcosystemDock';
+import { FloatingAI } from './components/ecosystem/FloatingAI';
 import { GlobalAIOverlay } from './components/ecosystem/GlobalAIOverlay';
 import { AICommandCenter } from './components/ecosystem/AICommandCenter';
 import { useWorkspaceEvents } from './hooks/useWorkspaceEvents';
@@ -46,6 +47,7 @@ import { useContextMenu } from './hooks/useContextMenu';
 import { useSettings } from './hooks/useSettings';
 import { useProfiles } from './hooks/useProfiles';
 import { useTheme } from './hooks/useTheme';
+import { useAppearance } from './hooks/useAppearance';
 import { DEFAULT_PROFILE_ID } from '@shared/constants';
 import { SessionState } from '@shared/types/tab';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
@@ -137,6 +139,8 @@ const App: React.FC = () => {
   const [commandCenterOpen, setCommandCenterOpen] = useState(false);
 
   const sidebarOpen = useUiStore(s => s.sidebarOpen);
+  const sidebarWidth = useUiStore(s => s.sidebarWidth);
+  const setSidebarOpen = useUiStore(s => s.setSidebarOpen);
   const activeModal = useUiStore(s => s.activeModal);
   const setUpdateAvailable = useUiStore(s => s.setUpdateAvailable);
   const setUpdateReady = useUiStore(s => s.setUpdateReady);
@@ -152,6 +156,7 @@ const App: React.FC = () => {
   useSettings();
   useProfiles();
   useTheme();
+  useAppearance();
   useWorkspaceEvents();
 
   // Restore session from crash recovery, or open a default tab
@@ -346,18 +351,38 @@ const App: React.FC = () => {
               <WebviewContainer />
             </ErrorBoundary>
             <ZoomIndicator />
+
+            {/* Floating AI assistant launcher */}
+            <FloatingAI />
+
+            {/* Overlay backdrop — blurs/dims page content without shrinking it */}
             <div
-              className="overflow-hidden transition-all duration-200 ease-out shrink-0"
+              className={[
+                'absolute inset-0 z-40 transition-opacity duration-200 ease-out',
+                sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none',
+              ].join(' ')}
+              style={{ background: 'rgba(0,0,0,0.28)', backdropFilter: 'blur(3px)', WebkitBackdropFilter: 'blur(3px)' }}
+              onClick={() => setSidebarOpen(false)}
+              aria-hidden={!sidebarOpen}
+            />
+
+            {/* Sliding overlay sidebar */}
+            <div
+              className="absolute right-0 top-0 h-full z-50"
               style={{
-                width: sidebarOpen ? undefined : 0,
-                opacity: sidebarOpen ? 1 : 0,
+                width: sidebarWidth,
+                transform: sidebarOpen ? 'translateX(0)' : 'translateX(100%)',
+                transition: 'transform 260ms var(--ease-out-quart)',
+                pointerEvents: sidebarOpen ? 'auto' : 'none',
+                boxShadow: sidebarOpen ? 'var(--shadow-lg)' : 'none',
               }}
+              role="complementary"
+              aria-label="Sidebar"
+              aria-hidden={!sidebarOpen}
             >
-              {sidebarOpen && (
-                <ErrorBoundary label="Sidebar">
-                  <Sidebar />
-                </ErrorBoundary>
-              )}
+              <ErrorBoundary label="Sidebar">
+                <Sidebar />
+              </ErrorBoundary>
             </div>
           </div>
         </div>

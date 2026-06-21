@@ -106,7 +106,10 @@ const Row: React.FC<RowProps> = ({ s, selected, compact, onSelect, onHover }) =>
 
       {/* Right badges */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {isHistory && (
+        {s.isBookmark && (
+          <span className="text-[10px] text-amber-300/80 bg-amber-400/10 border border-amber-400/20 px-1.5 py-0.5 rounded-md">★ bookmark</span>
+        )}
+        {isHistory && !s.isBookmark && (
           <span className="text-[10px] text-white/20 bg-white/5 border border-white/8 px-1.5 py-0.5 rounded-md">visited</span>
         )}
         {intentMeta && (

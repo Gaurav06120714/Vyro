@@ -11,18 +11,11 @@ import { useAuthStore } from '../store/auth.store';
 import { useWorkspaceStore, WorkspacePresetId } from '../store/workspace.store';
 import { SuggestionDropdown } from '../components/browser/SuggestionDropdown';
 import { VyroLogo } from '../components/shared/VyroLogo';
+import { QuickAccess } from '../components/newtab/QuickAccess';
+import { HomeWidgets } from '../components/newtab/HomeWidgets';
 import { ipc, IPC } from '../lib/ipc';
 
 // ── Constants ─────────────────────────────────────────────────────────────
-const SPEED_DIAL = [
-  { label: 'YouTube', url: 'https://youtube.com', favicon: 'https://www.youtube.com/favicon.ico' },
-  { label: 'Google',  url: 'https://google.com',  favicon: 'https://www.google.com/favicon.ico' },
-  { label: 'Reddit',  url: 'https://reddit.com',  favicon: 'https://www.reddit.com/favicon.ico' },
-  { label: 'GitHub',  url: 'https://github.com',  favicon: 'https://github.com/favicon.ico' },
-  { label: 'Netflix', url: 'https://netflix.com', favicon: 'https://assets.nflxext.com/us/ffe/siteui/common/icons/nficon2016.ico' },
-  { label: 'X',       url: 'https://x.com',       favicon: 'https://x.com/favicon.ico' },
-];
-
 interface AppMeta {
   id: AppId;
   name: string;
@@ -604,48 +597,14 @@ export const NewTab: React.FC = () => {
           </div>
         </motion.div>
 
-        {/* ── Section 6: Speed Dial ─────────────────────────────────── */}
+        {/* ── Section 6: Quick Access (editable) ────────────────────── */}
         <motion.div variants={itemVariants} style={{ width: '100%' }}>
-          <p style={{
-            fontSize: 10,
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--text-tertiary)',
-            marginBottom: 12,
-            textAlign: 'center',
-          }}>
-            Quick Access
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12 }}>
-            {SPEED_DIAL.map(site => (
-              <button
-                key={site.url}
-                onClick={() => navigate(site.url)}
-                className="speed-dial-item"
-                style={{ background: 'none', border: 'none', padding: 0 }}
-              >
-                <div className="speed-dial-icon">
-                  <img
-                    src={site.favicon}
-                    alt={site.label}
-                    style={{ width: 22, height: 22, borderRadius: 4 }}
-                    onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                  />
-                </div>
-                <span style={{
-                  fontSize: 11,
-                  color: 'var(--text-tertiary)',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}>
-                  {site.label}
-                </span>
-              </button>
-            ))}
-          </div>
+          <QuickAccess onOpen={navigate} />
+        </motion.div>
+
+        {/* ── Section 7: Optional widgets ───────────────────────────── */}
+        <motion.div variants={itemVariants} style={{ width: '100%' }}>
+          <HomeWidgets onOpen={navigate} />
         </motion.div>
       </motion.div>
 

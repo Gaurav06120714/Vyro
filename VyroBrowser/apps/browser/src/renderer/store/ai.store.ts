@@ -8,6 +8,10 @@ interface AIStore {
   streamingContent: Record<string, string>;
   isStreaming: boolean;
   model: string;
+  /** A prompt queued from elsewhere (context menu, quick actions) to be sent
+   *  once the AI panel is mounted. Lets AI feel integrated across the browser. */
+  pendingPrompt: string | null;
+  setPendingPrompt: (p: string | null) => void;
   setConversations: (c: AIConversation[]) => void;
   setActiveConversation: (id: string | null) => void;
   setMessages: (conversationId: string, msgs: AIMessage[]) => void;
@@ -25,7 +29,9 @@ export const useAIStore = create<AIStore>((set) => ({
   streamingContent: {},
   isStreaming: false,
   model: 'qwen2.5-coder:7b',
+  pendingPrompt: null,
 
+  setPendingPrompt: (pendingPrompt) => set({ pendingPrompt }),
   setConversations: (conversations) => set({ conversations }),
   setActiveConversation: (activeConversationId) => set({ activeConversationId }),
   setMessages: (conversationId, msgs) =>

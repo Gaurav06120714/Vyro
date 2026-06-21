@@ -82,6 +82,20 @@ export function useAI() {
     await ipc.invoke(IPC.AI_SEND, { conversationId: convId, content, model: store.model });
   }, [store, createConversation]);
 
+  // Extract the readable text of the current page (real content, not a placeholder).
+  const getPageContext = useCallback(async (): Promise<{ title: string; url: string; text: string } | null> => {
+    if (!activeTab?.url || activeTab.url.startsWith('vyro://') || activeTab.url === 'about:blank') return null;
+    try {
+      const art = await ipc.invoke<{ title: string; textContent?: string; excerpt: string; content: string }>(
+        IPC.READER_EXTRACT, { url: activeTab.url },
+      );
+      const text = (art.textContent || art.excerpt || '').replace(/\s+/g, ' ').trim().slice(0, 6000);
+      return { title: activeTab.title || art.title, url: activeTab.url, text };
+    } catch {
+      return null;
+    }
+  }, [activeTab]);
+
   const summarizePage = useCallback(async () => {
     if (!activeTab) return;
     let convId = store.activeConversationId;
@@ -89,11 +103,22 @@ export function useAI() {
       const conv = await createConversation();
       convId = conv.id;
     }
-    // Get page text via webContents would require IPC, use a placeholder here
-    const pageText = `Page: ${activeTab.title} — ${activeTab.url}`;
+    const ctx = await getPageContext();
+    const pageText = ctx
+      ? `Title: ${ctx.title}\nURL: ${ctx.url}\n\n${ctx.text}`
+      : `Page: ${activeTab.title} — ${activeTab.url}`;
     store.setStreaming(true);
     await ipc.invoke(IPC.AI_SUMMARIZE_PAGE, { conversationId: convId, pageText, model: store.model });
-  }, [store, createConversation, activeTab]);
+  }, [store, createConversation, activeTab, getPageContext]);
+
+  // Ask a question with the current page included as context (context-aware chat).
+  const askAboutPage = useCallback(async (question: string) => {
+    const ctx = await getPageContext();
+    const content = ctx
+      ? `Using the current page as context:\n\nTitle: ${ctx.title}\nURL: ${ctx.url}\n\n"""\n${ctx.text}\n"""\n\n${question}`
+      : question;
+    await sendMessage(content);
+  }, [getPageContext, sendMessage]);
 
   const abortStreaming = useCallback(() => {
     if (store.activeConversationId) {
@@ -119,6 +144,8 @@ export function useAI() {
     deleteConversation,
     sendMessage,
     summarizePage,
+    askAboutPage,
+    getPageContext,
     abortStreaming,
     listModels,
   };

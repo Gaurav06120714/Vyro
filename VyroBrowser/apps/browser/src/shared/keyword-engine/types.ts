@@ -48,6 +48,9 @@ export interface KeywordSuggestion {
   group: SuggestionGroup;
   intent: IntentType;
   usageCount: number;
+  /** Renderer-only: marks an entry sourced from the user's bookmarks. Optional
+   *  and additive — the backend keyword engine never sets this. */
+  isBookmark?: boolean;
 }
 
 export interface CustomKeyword {

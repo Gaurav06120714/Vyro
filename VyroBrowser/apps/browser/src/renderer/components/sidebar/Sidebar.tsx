@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, memo } from 'react';
+import React, { useRef, useCallback, useEffect, memo } from 'react';
 import { useUiStore, SidebarPanel } from '../../store/ui.store';
 import { AIPanel } from './AIPanel';
 import { HistoryPanel } from './HistoryPanel';
@@ -48,10 +48,20 @@ const PANELS: { id: SidebarPanel; label: string; icon: React.ReactNode }[] = [
 // change. Without memo, every tab navigation caused a full Sidebar subtree diff.
 const SidebarInner: React.FC = () => {
   const sidebarPanel = useUiStore(s => s.sidebarPanel);
+  const sidebarOpen = useUiStore(s => s.sidebarOpen);
   const sidebarWidth = useUiStore(s => s.sidebarWidth);
   const setSidebarPanel = useUiStore(s => s.setSidebarPanel);
   const setSidebarWidth = useUiStore(s => s.setSidebarWidth);
   const setSidebarOpen = useUiStore(s => s.setSidebarOpen);
+  const openModal = useUiStore(s => s.openModal);
+
+  // Close on Escape while open.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSidebarOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen, setSidebarOpen]);
 
   const resizing = useRef(false);
   const startX = useRef(0);
@@ -81,28 +91,32 @@ const SidebarInner: React.FC = () => {
 
   return (
     <div
-      className="flex bg-[var(--bg-base)] border-l border-white/8 shrink-0 relative"
-      style={{ width: sidebarWidth }}
+      className="flex w-full h-full relative"
+      style={{ background: 'var(--bg-surface)', borderLeft: '1px solid var(--border-default)', backdropFilter: 'blur(var(--glass-blur))' }}
     >
       {/* Resize handle on left edge */}
       <div
-        className="absolute left-0 top-0 w-1 h-full cursor-col-resize hover:bg-vyro-500/30 transition-colors z-10"
+        className="absolute left-0 top-0 w-1.5 h-full cursor-col-resize z-10 transition-colors hover:bg-[var(--accent)]/40"
         onMouseDown={onResizeStart}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
       />
 
       <div className="flex flex-col flex-1 min-w-0">
         {/* Panel tab bar */}
-        <div className="flex items-center gap-0.5 px-2 py-2 border-b border-white/8 shrink-0">
+        <div className="flex items-center gap-0.5 px-2 py-2 border-b shrink-0" style={{ borderColor: 'var(--border-default)' }}>
           {PANELS.map(p => (
             <button
               key={p.id}
               onClick={() => setSidebarPanel(p.id === sidebarPanel ? null : p.id)}
+              aria-pressed={sidebarPanel === p.id}
               className={[
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all duration-150',
-                'hover:scale-[1.02] active:scale-[0.98]',
+                'active:scale-[0.98]',
                 sidebarPanel === p.id
-                  ? 'bg-white/10 text-white'
-                  : 'text-white/40 hover:text-white hover:bg-white/6',
+                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]',
               ].join(' ')}
             >
               {p.icon}
@@ -110,10 +124,22 @@ const SidebarInner: React.FC = () => {
             </button>
           ))}
 
+          {/* Settings — opens the settings modal */}
+          <button
+            onClick={() => openModal('settings')}
+            aria-label="Settings"
+            className="ml-auto p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-all"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.53 1.53 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.53 1.53 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.53 1.53 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.532 1.532 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.53 1.53 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.53 1.53 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
+            </svg>
+          </button>
+
           {/* Close sidebar */}
           <button
             onClick={() => setSidebarOpen(false)}
-            className="ml-auto text-white/30 hover:text-white p-1 rounded-lg hover:bg-white/6 transition-all"
+            aria-label="Close sidebar"
+            className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-all"
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
@@ -121,15 +147,18 @@ const SidebarInner: React.FC = () => {
           </button>
         </div>
 
-        {/* Panel content */}
-        <div className="flex-1 overflow-hidden">
+        {/* Panel content — re-fades on panel switch */}
+        <div key={sidebarPanel ?? 'none'} className="flex-1 overflow-hidden animate-fade-in">
           {sidebarPanel === 'ai' && <AIPanel />}
           {sidebarPanel === 'history' && <HistoryPanel />}
           {sidebarPanel === 'bookmarks' && <BookmarksPanel />}
           {sidebarPanel === 'downloads' && <DownloadsPanel />}
           {sidebarPanel === null && (
-            <div className="flex items-center justify-center h-full">
-              <p className="text-white/20 text-xs">Select a panel above</p>
+            <div className="flex flex-col items-center justify-center h-full gap-2 text-center px-6">
+              <svg className="w-7 h-7 text-[var(--text-tertiary)] opacity-50" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V4zm9 0v12h4V4h-4z" />
+              </svg>
+              <p className="text-[var(--text-tertiary)] text-xs">Choose a panel above to get started.</p>
             </div>
           )}
         </div>

@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTabsStore } from '../../store/tabs.store';
 import { useEcosystemStore } from '../../store/ecosystem.store';
+import { useUiStore } from '../../store/ui.store';
+import { useAIStore } from '../../store/ai.store';
 import { ipc, IPC } from '../../lib/ipc';
 
 type MenuType = 'page' | 'link' | 'image' | 'selection';
@@ -51,6 +53,15 @@ export const ContextMenu: React.FC<Props> = ({ x, y, type, context, onClose, onO
   const createTab = useTabsStore(s => s.createTab);
   const activeTab = useTabsStore(s => s.activeTab());
   const apps = useEcosystemStore(s => s.apps);
+  const setSidebarPanel = useUiStore(s => s.setSidebarPanel);
+  const setPendingPrompt = useAIStore(s => s.setPendingPrompt);
+
+  // Queue a prompt and open the AI sidebar so the assistant answers in context.
+  const askInSidebar = (prompt: string) => {
+    setPendingPrompt(prompt);
+    setSidebarPanel('ai');
+    onClose();
+  };
 
   // Clamp to viewport
   const clampedX = Math.min(x, window.innerWidth - 200);
@@ -73,6 +84,9 @@ export const ContextMenu: React.FC<Props> = ({ x, y, type, context, onClose, onO
     'separator',
     { label: 'Save Page As...', shortcut: '⌘S', action: () => onClose() },
     { label: 'Print...', shortcut: '⌘P', action: () => onClose() },
+    'separator',
+    { label: 'Summarize page with AI', action: () => askInSidebar('Summarize this page concisely.') },
+    { label: 'Ask Vyro about this page', action: () => askInSidebar('What is this page about, and what are the most useful takeaways?') },
     'separator',
     { label: 'View Source', shortcut: '⌥⌘U', action: () => onClose() },
     { label: 'Inspect', shortcut: '⌥⌘I', action: () => { if (activeTab) ipc.invoke(IPC.NAV_DEVTOOLS, { tabId: activeTab.id }); onClose(); } },
@@ -106,7 +120,9 @@ export const ContextMenu: React.FC<Props> = ({ x, y, type, context, onClose, onO
     { label: `Search Google for "${truncated}"`, action: () => { createTab({ url: `https://www.google.com/search?q=${encodeURIComponent(selText)}` }); onClose(); } },
     { label: `Define "${truncated}"`, action: () => { createTab({ url: `https://www.google.com/search?q=define+${encodeURIComponent(selText)}` }); onClose(); } },
     'separator',
-    // Cross-app ecosystem actions
+    // Selected-text AI actions — answered in the AI sidebar
+    { label: 'Explain selection', action: () => askInSidebar(`Explain the following text simply:\n\n"""\n${selText}\n"""`) },
+    { label: 'Summarize selection', action: () => askInSidebar(`Summarize the following text:\n\n"""\n${selText}\n"""`) },
     {
       label: 'Ask AI about this',
       action: () => {

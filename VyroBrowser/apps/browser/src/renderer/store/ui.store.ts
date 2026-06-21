@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { Theme } from '@shared/types/settings';
 
 export type SidebarPanel = 'ai' | 'history' | 'bookmarks' | 'downloads' | null;
@@ -49,7 +50,9 @@ interface UiActions {
 
 import { v4 as uuidv4 } from 'uuid';
 
-export const useUiStore = create<UiState & UiActions>((set, get) => ({
+export const useUiStore = create<UiState & UiActions>()(
+  persist(
+  (set, get) => ({
   sidebarOpen: false,
   sidebarPanel: null,
   sidebarWidth: 380,
@@ -65,8 +68,12 @@ export const useUiStore = create<UiState & UiActions>((set, get) => ({
   updateVersion: null,
   updateDismissed: false,
 
-  toggleSidebar: () => set(s => ({ sidebarOpen: !s.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  // Opening with no panel selected restores the last opened panel (defaults to AI).
+  toggleSidebar: () => set(s => {
+    const open = !s.sidebarOpen;
+    return { sidebarOpen: open, sidebarPanel: open && !s.sidebarPanel ? 'ai' : s.sidebarPanel };
+  }),
+  setSidebarOpen: (open) => set(s => ({ sidebarOpen: open, sidebarPanel: open && !s.sidebarPanel ? 'ai' : s.sidebarPanel })),
   setSidebarPanel: (panel) => set({ sidebarPanel: panel, sidebarOpen: panel !== null }),
   setSidebarWidth: (width) => set({ sidebarWidth: width }),
   openModal: (modal) => set({ activeModal: modal }),
@@ -90,4 +97,11 @@ export const useUiStore = create<UiState & UiActions>((set, get) => ({
   setUpdateAvailable: (version) => set({ updateStatus: 'available', updateVersion: version, updateDismissed: false }),
   setUpdateReady: () => set({ updateStatus: 'ready' }),
   dismissUpdate: () => set({ updateDismissed: true }),
-}));
+  }),
+  {
+    name: 'vyro:ui',
+    // Persist only durable layout preferences, not transient session state.
+    partialize: (s) => ({ sidebarWidth: s.sidebarWidth, sidebarPanel: s.sidebarPanel }),
+  }
+  )
+);

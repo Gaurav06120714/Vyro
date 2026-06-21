@@ -13,8 +13,8 @@ interface ThemeStore {
 export const useThemeStore = create<ThemeStore>()(
   persist(
     (set) => ({
-      mode: 'dark',
-      resolved: 'dark',
+      mode: 'light',
+      resolved: 'light',
       setMode: (mode) => set({ mode }),
       setResolved: (resolved) => set({ resolved }),
     }),

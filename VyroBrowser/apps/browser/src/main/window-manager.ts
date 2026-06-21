@@ -162,7 +162,7 @@ export class WindowManager {
     const isDev = process.env.NODE_ENV === 'development' || process.env.ELECTRON_IS_DEV === '1';
     const devCsp =
       "default-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* blob: data:; " +
-      "connect-src 'self' http://localhost:* ws://localhost:*; " +
+      "connect-src 'self' http://localhost:* ws://localhost:* https://api.open-meteo.com; " +
       "img-src 'self' data: https: http:; " +
       "font-src 'self' data:;";
     const prodCsp =
@@ -171,7 +171,7 @@ export class WindowManager {
       "style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data: https:; " +
       "font-src 'self' data:; " +
-      "connect-src 'self' http://localhost:4003; " +
+      "connect-src 'self' http://localhost:4003 https://api.open-meteo.com; " +
       "worker-src blob:;";
     const cspValue = isDev ? devCsp : prodCsp;
 
